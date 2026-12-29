@@ -20,7 +20,6 @@ import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage.jsx';
 import { SavedAppsPage } from './pages/profile/SavedAppsPage.jsx';
 import { ProfilePage } from './pages/profile/ProfilePage.jsx';
 import { SubmitAppPage } from './pages/submit/SubmitAppPage.jsx';
-import { AdminDashboardPage } from './pages/admin/AdminDashboardPage.jsx';
 import { EditorialInfoPage } from './pages/static/EditorialInfoPage.jsx';
 import { RustPage } from './pages/rust/RustPage.jsx';
 import { InterestingPage } from './pages/interesting/InterestingPage.jsx';
@@ -90,22 +89,14 @@ export function App() {
                       </ProtectedRoute>
                     }
                   />
-                  <Route
-                    path="/submit"
-                    element={
-                      <ProtectedRoute>
-                        <SubmitAppPage />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/admin"
-                    element={
-                      <ProtectedRoute roles={['admin', 'moderator']}>
-                        <AdminDashboardPage />
-                      </ProtectedRoute>
-                    }
-                  />
+                        <Route
+                          path="/submit"
+                          element={
+                            <ProtectedRoute>
+                              <SubmitAppPage />
+                            </ProtectedRoute>
+                          }
+                        />
 
                   <Route path="/about" element={<EditorialInfoPage title="About & Editorial Guidelines" section="about" />} />
                   <Route path="/privacy" element={<EditorialInfoPage title="Privacy Policy" section="privacy" />} />

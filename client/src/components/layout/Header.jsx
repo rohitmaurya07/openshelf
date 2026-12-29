@@ -112,16 +112,6 @@ export function Header() {
                 >
                   <Bookmark className="w-4 h-4" />
                 </Link>
-                {(user.role === 'admin' || user.role === 'moderator') && (
-                  <Link
-                    to="/admin"
-                    title="Admin Dashboard"
-                    aria-label="Admin Dashboard"
-                    className="rounded-full p-2 border border-hairline bg-[var(--bg-canvas)] text-[var(--accent)]"
-                  >
-                    <LayoutDashboard className="w-4 h-4" />
-                  </Link>
-                )}
                 <Link
                   to={`/profile/${user.username}`}
                   className="rounded-full flex items-center gap-1.5 px-3 py-1.5 border border-hairline bg-[var(--bg-canvas)] text-sm hover:bg-[var(--bg-subtle)]"
@@ -195,15 +185,6 @@ export function Header() {
                   >
                     Profile
                   </Link>
-                  {(user.role === 'admin' || user.role === 'moderator') && (
-                    <Link
-                      to="/admin"
-                      onClick={() => setMobileOpen(false)}
-                      className="px-3 py-1.5 text-sm border border-hairline text-[var(--accent)]"
-                    >
-                      Admin
-                    </Link>
-                  )}
                   <button
                     onClick={() => {
                       setMobileOpen(false);

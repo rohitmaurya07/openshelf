@@ -1,4 +1,5 @@
 import { Application } from '../models/Application.js';
+import { Category } from '../models/Category.js';
 import { Submission } from '../models/Submission.js';
 import { User } from '../models/User.js';
 import { Bookmark } from '../models/Bookmark.js';
@@ -7,12 +8,18 @@ import { Review } from '../models/Review.js';
 import { Report } from '../models/Report.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { escapeRegex } from '../utils/sanitize.js';
 import { fetchGitHubRepoMetadata } from '../services/githubService.js';
+import {
+  searchApplicationCandidates,
+  researchApplicationDetails,
+} from '../services/aiResearchService.js';
 
 export const getDashboardStats = asyncHandler(async (_req, res) => {
   const [
     totalApplications,
     publishedApplications,
+    featuredApplications,
     pendingSubmissions,
     totalUsers,
     totalBookmarks,
@@ -21,9 +28,12 @@ export const getDashboardStats = asyncHandler(async (_req, res) => {
     openReports,
     recentSubmissions,
     recentApps,
+    categories,
+    categoryCounts,
   ] = await Promise.all([
     Application.countDocuments(),
     Application.countDocuments({ published: true }),
+    Application.countDocuments({ featured: true }),
     Submission.countDocuments({ status: 'pending' }),
     User.countDocuments(),
     Bookmark.countDocuments(),
@@ -40,13 +50,28 @@ export const getDashboardStats = asyncHandler(async (_req, res) => {
       .limit(5)
       .select('name slug published featured hiddenGem updatedAt')
       .lean(),
+    Category.find().sort({ order: 1, name: 1 }).select('name slug').lean(),
+    Application.aggregate([
+      { $unwind: '$categoryIds' },
+      { $group: { _id: '$categoryIds', count: { $sum: 1 } } },
+    ]),
   ]);
+
+  const countMap = new Map(categoryCounts.map((c) => [String(c._id), c.count]));
+  const categoryStats = categories.map((cat) => ({
+    _id: cat._id,
+    name: cat.name,
+    slug: cat.slug,
+    count: countMap.get(String(cat._id)) || 0,
+  }));
 
   res.json({
     success: true,
     stats: {
       totalApplications,
       publishedApplications,
+      draftApplications: Math.max(0, totalApplications - publishedApplications),
+      featuredApplications,
       pendingSubmissions,
       totalUsers,
       totalBookmarks,
@@ -54,6 +79,7 @@ export const getDashboardStats = asyncHandler(async (_req, res) => {
       totalReviews,
       openReports,
     },
+    categoryStats,
     recentActivity: {
       submissions: recentSubmissions,
       applications: recentApps,
@@ -63,16 +89,28 @@ export const getDashboardStats = asyncHandler(async (_req, res) => {
 
 export const getAdminApps = asyncHandler(async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
-  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+
+  const filter = {};
+  if (req.query.q && String(req.query.q).trim()) {
+    const rx = new RegExp(escapeRegex(String(req.query.q).trim()), 'i');
+    filter.$or = [{ name: rx }, { tagline: rx }, { slug: rx }, { tags: rx }];
+  }
+  if (req.query.category) {
+    filter.categoryIds = req.query.category;
+  }
+  if (req.query.status === 'published') filter.published = true;
+  if (req.query.status === 'draft') filter.published = false;
+  if (req.query.status === 'featured') filter.featured = true;
 
   const [items, total] = await Promise.all([
-    Application.find()
+    Application.find(filter)
       .sort({ updatedAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .populate('categoryIds', 'name slug')
       .lean(),
-    Application.countDocuments(),
+    Application.countDocuments(filter),
   ]);
 
   res.json({
@@ -156,6 +194,19 @@ export const refreshAppGitHub = asyncHandler(async (req, res) => {
   await app.save();
 
   res.json({ success: true, item: app });
+});
+
+export const aiSearchApplications = asyncHandler(async (req, res) => {
+  const candidates = await searchApplicationCandidates(req.body.query);
+  res.json({ success: true, candidates });
+});
+
+export const aiResearchApplication = asyncHandler(async (req, res) => {
+  const result = await researchApplicationDetails({
+    query: req.body.query,
+    candidate: req.body.candidate,
+  });
+  res.json({ success: true, item: result });
 });
 
 export const getReports = asyncHandler(async (_req, res) => {

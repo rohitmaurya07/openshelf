@@ -3,6 +3,7 @@ import {
   listApps,
   searchApps,
   getFeaturedApps,
+  getRandomFeaturedApp,
   getTrendingApps,
   getHiddenGems,
   getAppBySlug,
@@ -24,6 +25,7 @@ const router = Router();
 
 router.get('/', optionalAuth, listApps);
 router.get('/featured', optionalAuth, getFeaturedApps);
+router.get('/random', optionalAuth, getRandomFeaturedApp);
 router.get('/trending', optionalAuth, getTrendingApps);
 router.get('/hidden-gems', optionalAuth, getHiddenGems);
 router.get('/search', searchApps);

@@ -15,6 +15,7 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { AppCard } from '../../components/apps/AppCard.jsx';
 import { AppLogo } from '../../components/common/AppLogo.jsx';
 import { SkeletonCard } from '../../components/common/SkeletonCard.jsx';
+import { RandomFeaturedApp } from '../../components/home/RandomFeaturedApp.jsx';
 import { BRAND } from '../../config/brand.js';
 
 export function HomePage() {
@@ -148,6 +149,9 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Section 2.5: Random Featured Application Discovery */}
+      <RandomFeaturedApp />
 
       {/* Section 3: Editor's Picks */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-14">

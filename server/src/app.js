@@ -27,9 +27,21 @@ export function createApp() {
     })
   );
 
+  const allowedOrigins = new Set(
+    [env.clientUrl, env.adminUrl]
+      .flatMap((val) => String(val || '').split(','))
+      .map((origin) => origin.trim().replace(/\/+$/, ''))
+      .filter(Boolean)
+  );
+
   app.use(
     cors({
-      origin: env.clientUrl,
+      origin(origin, callback) {
+        if (!origin) return callback(null, true);
+        const normalized = origin.replace(/\/+$/, '');
+        if (allowedOrigins.has(normalized)) return callback(null, true);
+        return callback(new Error(`Origin ${origin} not allowed by CORS`));
+      },
       credentials: true,
     })
   );

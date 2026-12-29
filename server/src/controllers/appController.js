@@ -174,6 +174,62 @@ export const getFeaturedApps = asyncHandler(async (req, res) => {
   res.json({ success: true, items: enriched });
 });
 
+function scoreAppCompleteness(app) {
+  let score = 0;
+  if (app.logo) score += 2;
+  if (app.tagline) score += 1;
+  if (app.description) score += 1;
+  if (app.officialWebsite) score += 1;
+  if (app.githubUrl) score += 2;
+  if (app.categoryIds?.length > 0) score += 1;
+  if (app.editorial?.advantages?.length > 0) score += 2;
+  if (app.editorial?.bestSuitedFor?.length > 0) score += 2;
+  if (
+    app.techStack?.languages?.length > 0 ||
+    app.techStack?.frameworks?.length > 0 ||
+    app.techStack?.databases?.length > 0
+  ) {
+    score += 2;
+  }
+  return score;
+}
+
+export const getRandomFeaturedApp = asyncHandler(async (req, res) => {
+  const excludeId = req.query.exclude ? String(req.query.exclude).trim() : '';
+
+  const allPublished = await Application.find({ published: true })
+    .populate('categoryIds', 'name slug icon')
+    .lean();
+
+  if (allPublished.length === 0) {
+    return res.json({ success: true, item: null, totalPublished: 0, hasAlternatives: false });
+  }
+
+  const filtered =
+    excludeId && allPublished.length > 1
+      ? allPublished.filter((app) => String(app._id) !== excludeId)
+      : allPublished;
+
+  const candidates = filtered.length > 0 ? filtered : allPublished;
+  const scored = candidates.map((app) => ({ app, score: scoreAppCompleteness(app) }));
+  const maxScore = Math.max(...scored.map((entry) => entry.score));
+  const preferredPool = scored
+    .filter((entry) => entry.score >= Math.max(1, maxScore - 3))
+    .map((entry) => entry.app);
+
+  const pool = preferredPool.length > 0 ? preferredPool : candidates;
+  const selected = pool[Math.floor(Math.random() * pool.length)];
+
+  const [enriched] = await attachUserFlags([selected], req.user?._id);
+
+  res.json({
+    success: true,
+    item: enriched,
+    totalPublished: allPublished.length,
+    hasAlternatives: allPublished.length > 1,
+  });
+});
+
 export const getTrendingApps = asyncHandler(async (req, res) => {
   const period = req.query.period === 'month' ? 'month' : 'week';
   const items = await Application.find({ published: true })
@@ -259,9 +315,19 @@ export const createApp = asyncHandler(async (req, res) => {
   const officialWebsite = validateSafeHttpUrl(data.officialWebsite, { allowEmpty: false });
   const normalizedWebsite = normalizeUrlForDedup(officialWebsite);
 
-  const duplicate = await Application.findOne({ $or: [{ slug }, { normalizedWebsite }] });
+  const duplicateChecks = [{ slug }, { normalizedWebsite }];
+  const parsedGhForDup = data.githubUrl ? parseGitHubRepoUrl(data.githubUrl) : null;
+  if (parsedGhForDup?.url) {
+    duplicateChecks.push({ githubUrl: parsedGhForDup.url });
+  }
+
+  const duplicate = await Application.findOne({ $or: duplicateChecks });
   if (duplicate) {
-    throw new AppError('An application with this slug or website already exists', 409, 'DUPLICATE_APP');
+    throw new AppError(
+      'An application with this name, website, or GitHub URL already exists',
+      409,
+      'DUPLICATE_APP'
+    );
   }
 
   let githubData = null;
@@ -291,8 +357,13 @@ export const createApp = asyncHandler(async (req, res) => {
     slug,
     officialWebsite,
     normalizedWebsite,
+    logo: validateSafeHttpUrl(data.logo),
     downloadUrl: validateSafeHttpUrl(data.downloadUrl),
     githubUrl: validateSafeHttpUrl(data.githubUrl),
+    isOpenSource:
+      typeof data.isOpenSource === 'boolean'
+        ? data.isOpenSource
+        : data.applicationType === 'Open Source',
     repositoryOwner,
     repositoryName,
     license,

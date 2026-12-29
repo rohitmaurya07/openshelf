@@ -219,4 +219,80 @@ describe('OpenShelf End-to-End API Journeys', () => {
     assert.equal(robots.status, 200);
     assert.ok(robots.text.includes('Sitemap:'));
   });
+
+  it('supports random featured discovery and admin application CRUD', async () => {
+    // 1. Random discovery returns a published app and respects exclude
+    const rand1 = await request(app).get('/api/apps/random');
+    assert.equal(rand1.status, 200);
+    assert.ok(rand1.body.item?._id);
+    assert.equal(rand1.body.item.published, true);
+
+    const rand2 = await request(app).get(`/api/apps/random?exclude=${rand1.body.item._id}`);
+    assert.equal(rand2.status, 200);
+    assert.notEqual(String(rand2.body.item._id), String(rand1.body.item._id));
+
+    // 2. Admin can create, update, unpublish, and delete an application
+    const catRes = await request(app).get('/api/categories');
+    const firstCatId = catRes.body.items[0]._id;
+
+    const createRes = await adminAgent.post('/api/apps').send({
+      name: 'Admin Created App',
+      tagline: 'Lightweight admin test utility',
+      description: 'Created directly from the admin panel to verify full CRUD persistence.',
+      officialWebsite: 'https://admin-created-app.example.com',
+      githubUrl: 'https://github.com/example/admin-created-app',
+      categoryIds: [firstCatId],
+      featured: true,
+      published: true,
+      techStack: { languages: ['TypeScript'], primaryLanguage: 'TypeScript' },
+      editorial: { advantages: ['Fast setup'], bestSuitedFor: ['Developers'] },
+    });
+    assert.equal(createRes.status, 201);
+    const createdId = createRes.body.item._id;
+    const createdSlug = createRes.body.item.slug;
+
+    // 3. Unpublishing hides it from public API
+    const unpublishRes = await adminAgent.patch(`/api/apps/${createdId}`).send({ published: false });
+    assert.equal(unpublishRes.status, 200);
+    assert.equal(unpublishRes.body.item.published, false);
+
+    const hiddenPublic = await request(app).get(`/api/apps/${createdSlug}`);
+    assert.equal(hiddenPublic.status, 404);
+
+    // 4. Dashboard stats include draftApplications, featuredApplications, and categoryStats
+    const dashRes = await adminAgent.get('/api/admin/dashboard');
+    assert.equal(dashRes.status, 200);
+    assert.ok(dashRes.body.stats.draftApplications >= 1);
+    assert.ok(dashRes.body.stats.featuredApplications >= 1);
+    assert.ok(Array.isArray(dashRes.body.categoryStats));
+
+    // 5. Deleting removes it permanently
+    const delRes = await adminAgent.delete(`/api/apps/${createdId}`);
+    assert.equal(delRes.status, 200);
+  });
+
+  it('protects AI research endpoints and returns structured Zod-validated data for admins', async () => {
+    const unauth = await request(app).post('/api/admin/ai/search').send({ query: 'RustDesk' });
+    assert.equal(unauth.status, 401);
+
+    const stdUser = await userAgent.post('/api/admin/ai/research').send({ query: 'RustDesk' });
+    assert.equal(stdUser.status, 403);
+
+    const aiRes = await adminAgent.post('/api/admin/ai/research').send({
+      query: 'RustDesk',
+      candidate: {
+        name: 'RustDesk',
+        description: 'An open-source remote desktop application.',
+        website: 'https://rustdesk.com',
+        language: 'Rust',
+        license: 'AGPL-3.0',
+        topics: ['remote-desktop', 'open-source'],
+      },
+    });
+    assert.equal(aiRes.status, 200);
+    assert.equal(aiRes.body.item.name, 'RustDesk');
+    assert.ok(Array.isArray(aiRes.body.item.features));
+    assert.ok(Array.isArray(aiRes.body.item.technologies));
+    assert.ok(aiRes.body.item.duplicate);
+  });
 });
