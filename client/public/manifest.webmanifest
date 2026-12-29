@@ -1,0 +1,26 @@
+{
+  "name": "OpenShelf — Curated Software Discovery",
+  "short_name": "OpenShelf",
+  "description": "Explore open-source projects, hidden gems, and thoughtfully curated applications.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAF9F6",
+  "theme_color": "#171717",
+  "categories": ["productivity", "utilities", "developer"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

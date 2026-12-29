@@ -46,9 +46,11 @@ export function Header() {
         <div className="pointer-events-auto max-w-7xl mx-auto rounded-full border border-hairline bg-[var(--bg-surface)] shadow-sm px-4 sm:px-5 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
             <Link to="/" className="flex items-center gap-2.5 group shrink-0">
-              <span className="w-7 h-7 rounded-full bg-[var(--text-primary)] text-[var(--bg-canvas)] flex items-center justify-center font-editorial font-bold text-sm">
-                O
-              </span>
+              <img
+                src="/logo.png"
+                alt={`${BRAND.name} logo`}
+                className="w-7 h-7 rounded-lg object-cover shrink-0 border border-hairline"
+              />
               <span className="font-editorial text-lg font-semibold tracking-tight">
                 {BRAND.name}
               </span>

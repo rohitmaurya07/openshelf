@@ -18,6 +18,62 @@ function getGitHubHeaders() {
   return headers;
 }
 
+function resolveRelativeUrl(candidateUrl, baseUrl) {
+  if (!candidateUrl) return '';
+  try {
+    const resolved = new URL(candidateUrl.trim(), baseUrl).toString();
+    return validateSafeHttpUrl(resolved);
+  } catch {
+    return '';
+  }
+}
+
+function extractLogoFromHtml(html, baseUrl) {
+  if (!html || !baseUrl) return '';
+
+  // 1. Prefer apple-touch-icon (typically high-res square app icon)
+  const appleTouchMatch =
+    html.match(/<link[^>]+rel=["'][^"']*apple-touch-icon[^"']*["'][^>]+href=["']([^"']+)["']/i) ||
+    html.match(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["'][^"']*apple-touch-icon[^"']*["']/i);
+  if (appleTouchMatch?.[1]) {
+    const resolved = resolveRelativeUrl(appleTouchMatch[1], baseUrl);
+    if (resolved) return resolved;
+  }
+
+  // 2. Standard <link rel="icon"> / shortcut icon
+  const iconMatches = [
+    ...html.matchAll(/<link[^>]+rel=["'][^"']*\bicon\b[^"']*["'][^>]+href=["']([^"']+)["']/gi),
+    ...html.matchAll(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["'][^"']*\bicon\b[^"']*["']/gi),
+  ];
+  for (const match of iconMatches) {
+    const resolved = resolveRelativeUrl(match[1], baseUrl);
+    if (resolved) return resolved;
+  }
+
+  // 3. Fallback to og:image
+  const ogImageMatch =
+    html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+  if (ogImageMatch?.[1]) {
+    const resolved = resolveRelativeUrl(ogImageMatch[1], baseUrl);
+    if (resolved) return resolved;
+  }
+
+  return '';
+}
+
+function buildFaviconFallback(websiteUrl) {
+  try {
+    const host = new URL(websiteUrl).hostname.replace(/^www\./i, '');
+    if (host && host !== 'github.com') {
+      return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`;
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
 async function fetchWebsiteMeta(websiteUrl) {
   const safeUrl = validateSafeHttpUrl(websiteUrl);
   if (!safeUrl) return null;
@@ -28,18 +84,20 @@ async function fetchWebsiteMeta(websiteUrl) {
       headers: { 'User-Agent': 'OpenShelf-AI-Research/1.0' },
       responseType: 'text',
     });
-    const html = typeof res.data === 'string' ? res.data.slice(0, 40000) : '';
+    const html = typeof res.data === 'string' ? res.data.slice(0, 60000) : '';
     const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
     const descMatch =
       html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i) ||
       html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i);
+    const logoUrl = extractLogoFromHtml(html, safeUrl) || buildFaviconFallback(safeUrl);
     return {
       reachable: true,
       title: titleMatch ? titleMatch[1].trim() : '',
       description: descMatch ? descMatch[1].trim() : '',
+      logoUrl,
     };
   } catch {
-    return { reachable: false, title: '', description: '' };
+    return { reachable: false, title: '', description: '', logoUrl: buildFaviconFallback(safeUrl) };
   }
 }
 
@@ -84,14 +142,21 @@ export async function searchApplicationCandidates(query) {
       const key = `gh:${repo.full_name.toLowerCase()}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      const safeHomepage = validateSafeHttpUrl(repo.homepage) || '';
+      const isOrg = repo.owner?.type === 'Organization';
       candidates.push({
         id: repo.full_name,
         name: repo.name,
         fullName: repo.full_name,
         description: repo.description || 'No description provided.',
-        website: validateSafeHttpUrl(repo.homepage) || '',
+        website: safeHomepage,
         githubUrl: repo.html_url,
-        logo: repo.owner?.avatar_url ? `${repo.owner.avatar_url}&s=128` : '',
+        logo: safeHomepage
+          ? buildFaviconFallback(safeHomepage)
+          : isOrg && repo.owner?.avatar_url
+          ? `${repo.owner.avatar_url}&s=128`
+          : '',
+        ownerType: repo.owner?.type || '',
         stars: repo.stargazers_count || 0,
         language: repo.language || '',
         license: repo.license?.spdx_id && repo.license.spdx_id !== 'NOASSERTION' ? repo.license.spdx_id : '',
@@ -220,7 +285,7 @@ export async function researchApplicationDetails({ query, candidate }) {
   const sources = [];
   let githubUrl = validateSafeHttpUrl(selected?.githubUrl) || '';
   let website = validateSafeHttpUrl(selected?.website) || '';
-  let logo = validateSafeHttpUrl(selected?.logo) || '';
+  let logo = '';
   let license = selected?.license || '';
   let languages = selected?.language ? [selected.language] : [];
   let readmeSnippet = '';
@@ -236,9 +301,6 @@ export async function researchApplicationDetails({ query, candidate }) {
       if (extras.languages.length > 0) languages = extras.languages;
       readmeSnippet = extras.readmeSnippet;
       sources.push({ label: 'GitHub Repository', url: githubUrl, verified: true });
-      if (!logo) {
-        logo = `https://github.com/${gh.owner}.png?size=128`;
-      }
     }
   }
 
@@ -248,6 +310,13 @@ export async function researchApplicationDetails({ query, candidate }) {
     if (websiteMeta?.reachable) {
       sources.push({ label: 'Official Website', url: website, verified: true });
     }
+    if (websiteMeta?.logoUrl) {
+      logo = websiteMeta.logoUrl;
+    }
+  }
+
+  if (!logo && selected?.ownerType === 'Organization' && selected?.logo) {
+    logo = validateSafeHttpUrl(selected.logo) || '';
   }
 
   const provider = resolveActiveProvider();

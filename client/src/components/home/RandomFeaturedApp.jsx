@@ -111,9 +111,10 @@ export function RandomFeaturedApp() {
             <div className="lg:col-span-4 flex flex-col justify-between gap-5 p-5 rounded-lg border border-hairline bg-[var(--bg-canvas)]">
               <div className="flex items-start gap-4">
                 <AppLogo
-                  src={app.logo}
+                  key={app._id}
+                  logo={app.logo}
                   name={app.name}
-                  className="w-16 h-16 rounded-xl shrink-0 border border-hairline"
+                  size="lg"
                 />
                 <div className="min-w-0">
                   <h2 className="font-editorial text-2xl font-semibold leading-tight truncate">

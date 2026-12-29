@@ -113,6 +113,7 @@ export const aiResearchRequestSchema = z.object({
       website: z.string().optional(),
       githubUrl: z.string().optional(),
       logo: z.string().optional(),
+      ownerType: z.string().optional(),
       language: z.string().optional(),
       license: z.string().optional(),
       topics: z.array(z.string()).optional(),

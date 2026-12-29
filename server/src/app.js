@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -59,9 +60,20 @@ export function createApp() {
   });
   app.use('/api', apiLimiter);
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ success: true, service: 'openshelf-api', timestamp: new Date().toISOString() });
-  });
+  const healthHandler = (_req, res) => {
+    const dbConnected = mongoose.connection.readyState === 1;
+    res.status(dbConnected ? 200 : 503).json({
+      success: dbConnected,
+      status: dbConnected ? 'ok' : 'degraded',
+      service: 'openshelf-api',
+      database: dbConnected ? 'connected' : 'disconnected',
+      uptime: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
+  };
+
+  app.get('/health', healthHandler);
+  app.get('/api/health', healthHandler);
 
   app.use('/api/auth', authRoutes);
   app.use('/api/apps', appRoutes);
